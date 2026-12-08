@@ -3,7 +3,7 @@ services:
   - type: web
     name: fno-test-agent
     runtime: docker
-    plan: standard        # 2 GB memory. F&O is a heavy page; smaller plans are likely to run out of memory.
+    plan: free            # 512 MB memory, sleeps after 15 idle minutes. If the web view crashes on F&O, change this to standard (2 GB, paid).
     healthCheckPath: /healthz
     envVars:
       - key: HOSTED
@@ -11,4 +11,4 @@ services:
       - key: ACCESS_CODE
         generateValue: true
       - key: MAX_BROWSERS
-        value: "2"
+        value: "1"

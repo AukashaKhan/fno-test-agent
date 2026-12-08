@@ -44,7 +44,7 @@ In hosted mode (`HOSTED=1`):
 - An access code is required, so strangers cannot use your server.
 - The web view only opens addresses ending in `.dynamics.com` (add others with `ALLOWED_D365_HOSTS`).
 - Nothing is written to disk. Sessions and their web views close after 30 idle minutes.
-- `MAX_BROWSERS` limits how many people can have a web view open at once (default 2). Each one needs roughly 500 MB to 1 GB of memory, which is why the blueprint asks for Render's 2 GB plan (paid).
+- `MAX_BROWSERS` limits how many people can have a web view open at once (default 2). Each one needs roughly 500 MB to 1 GB of memory, and the blueprint uses Render's **free** plan (512 MB, one web view at a time, sleeps after 15 idle minutes and takes about a minute to wake). That is tight for F&O: if the web view crashes or stays blank, change `plan: free` to `plan: standard` in `render.yaml` (2 GB, paid).
 
 Know before you offer it to clients: their F&O password and Claude key pass through your server (encrypted in transit, kept in memory only). Microsoft may also block or challenge sign-ins that come from a data-centre address.
 

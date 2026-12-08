@@ -88,7 +88,7 @@ async function launchBrowser() {
   let last;
   for (const opt of attempts) {
     try {
-      return await chromium.launch({ headless: HEADLESS, args: process.env.NO_SANDBOX === '1' ? ['--no-sandbox', '--disable-dev-shm-usage'] : [], ...opt });
+      return await chromium.launch({ headless: HEADLESS, args: process.env.NO_SANDBOX === '1' ? ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--disable-extensions'] : [], ...opt });
     } catch (e) {
       last = e;
     }
