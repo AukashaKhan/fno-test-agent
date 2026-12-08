@@ -1,0 +1,14 @@
+{
+  "name": "fno-test-agent",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "demo": "node demo/run-demo.js"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "playwright-core": "^1.49.0"
+  }
+}

@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>FNO Test Agent</title>
+<style>
+  :root { --bg:#f3f5f8; --panel:#fff; --line:#d9dee6; --ink:#1c2530; --muted:#667080; --accent:#0b5cad; --ok:#1f7a3a; --warn:#b26a00; --bad:#b3261e; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { font: 14px/1.45 "Segoe UI", system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+  .app { display: grid; grid-template-columns: 300px minmax(0, 1fr) 390px; gap: 10px; height: 100%; padding: 10px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; min-height: 0; }
+  .panel > header { padding: 10px 12px; border-bottom: 1px solid var(--line); font-weight: 600; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .body { padding: 12px; overflow: auto; flex: 1; min-height: 0; }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 3px; }
+  input[type=text], input[type=password], textarea { width: 100%; padding: 7px 8px; border: 1px solid var(--line); border-radius: 6px; font: inherit; background: #fff; color: inherit; }
+  input:focus, textarea:focus, .view:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button { font: inherit; padding: 7px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--accent); color: #fff; cursor: pointer; }
+  button.ghost { background: #fff; color: var(--accent); }
+  button.danger { background: var(--bad); border-color: var(--bad); }
+  button:disabled { opacity: .5; cursor: default; }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .pill { font-size: 12px; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+  .pill.ok { color: var(--ok); border-color: var(--ok); } .pill.warn { color: var(--warn); border-color: var(--warn); }
+  h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 16px 0 0; border-top: 1px solid var(--line); padding-top: 12px; }
+  h3:first-child { border: 0; padding: 0; margin: 0; }
+  .view { flex: 1; min-height: 0; display: flex; align-items: flex-start; justify-content: center; background: #e9edf2; overflow: auto; }
+  .view img { width: 100%; display: block; cursor: pointer; }
+  .view .empty { margin: auto; text-align: center; color: var(--muted); max-width: 420px; padding: 24px; }
+  .log { display: flex; flex-direction: column; gap: 8px; }
+  .msg { padding: 8px 10px; border-radius: 8px; white-space: pre-wrap; word-break: break-word; }
+  .msg.user { background: #e7f0fb; align-self: flex-end; max-width: 90%; }
+  .msg.bot { background: #f3f5f8; }
+  .msg.act { font-size: 12px; color: var(--muted); padding: 2px 4px; }
+  .msg.act.bad, .msg.err { color: var(--bad); }
+  .msg.err { background: #fdecea; }
+  .msg.appr { background: #fff6e5; border: 1px solid #f1cf8f; }
+  .msg.appr pre { font-size: 11px; overflow: auto; max-height: 160px; margin: 6px 0 0; }
+  .tc { border: 1px solid var(--line); border-radius: 8px; padding: 10px; background: #fff; }
+  .tc table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
+  .tc th, .tc td { border-top: 1px solid var(--line); padding: 5px 4px; text-align: left; vertical-align: top; }
+  .st-Pass { color: var(--ok); font-weight: 600; } .st-Fail { color: var(--bad); font-weight: 600; } .st-Not { color: var(--muted); }
+  .composer { border-top: 1px solid var(--line); padding: 10px; }
+  .composer textarea { resize: none; }
+  code { background: #eef1f5; padding: 1px 4px; border-radius: 4px; }
+  @media (max-width: 1100px) { .app { grid-template-columns: 1fr; height: auto; } .view { min-height: 420px; } }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- LEFT: settings -->
+  <section class="panel">
+    <header>Settings <span class="muted">not saved</span></header>
+    <div class="body">
+      <h3>Claude</h3>
+      <label for="apiKey">Claude API key</label>
+      <input id="apiKey" type="password" placeholder="sk-ant-..." autocomplete="off" />
+      <label for="model">Model</label>
+      <input id="model" type="text" value="claude-sonnet-5-5" />
+
+      <h3>Dynamics 365 F&amp;O</h3>
+      <label for="d365Url">F&amp;O address</label>
+      <input id="d365Url" type="text" placeholder="https://yourenv.sandbox.operations.dynamics.com" />
+      <label for="username">Username</label>
+      <input id="username" type="text" placeholder="you@company.com" autocomplete="off" />
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="off" />
+      <div class="row">
+        <button id="open">Open D365</button>
+        <button id="close" class="ghost" disabled>Close</button>
+      </div>
+      <div class="muted" style="margin-top:6px">Username and password are typed into the Microsoft sign-in page for you. If Microsoft asks for a verification code, finish it in the web view.</div>
+
+      <h3>F&amp;O MCP server <span class="pill" id="mcpPill">not connected</span></h3>
+      <label for="tenantId">Entra tenant ID</label>
+      <input id="tenantId" type="text" autocomplete="off" />
+      <label for="clientId">Entra application (client) ID</label>
+      <input id="clientId" type="text" autocomplete="off" />
+      <label for="mcpUrl">MCP address (optional)</label>
+      <input id="mcpUrl" type="text" placeholder="default: F&O address + /mcp" />
+      <label for="mcpToken">Or paste an access token (optional)</label>
+      <input id="mcpToken" type="password" autocomplete="off" />
+      <div class="row"><button id="mcpConnect" class="ghost">Connect MCP</button></div>
+      <div id="mcpNote" class="muted" style="margin-top:6px">Optional. The agent can run the test without it; with it, it can also look up and check F&amp;O data.</div>
+
+      <h3>Safety</h3>
+      <label style="display:flex;gap:6px;align-items:center;color:inherit;font-size:13px"><input id="approveAll" type="checkbox" /> Ask me before every click</label>
+      <div class="muted">Clicks that save, confirm or post always ask first. Deleting is blocked.</div>
+    </div>
+  </section>
+
+  <!-- CENTER: web view -->
+  <section class="panel">
+    <header>F&amp;O web view <span class="pill" id="viewPill">closed</span></header>
+    <div class="view" id="view" tabindex="0">
+      <div class="empty" id="viewEmpty">Fill in the F&amp;O address on the left and press <b>Open D365</b>. The page opens here. You can click and type in it to finish signing in.</div>
+      <img id="shot" alt="F&O web view" hidden />
+    </div>
+    <div class="muted" id="viewNote" style="padding:6px 12px"></div>
+  </section>
+
+  <!-- RIGHT: chat -->
+  <section class="panel">
+    <header>Test agent <span><button id="reset" class="ghost" style="padding:3px 8px">New chat</button></span></header>
+    <div class="body" id="chatBody">
+      <div class="log" id="log">
+        <div class="msg bot">Tell me which test case you want, for example: <i>"Purchase order end to end: create a PO for vendor US-101 with 10 units of D0001, then confirm it."</i> I run it in the web view and write the test case with the results.</div>
+      </div>
+    </div>
+    <div class="composer">
+      <textarea id="text" rows="3" placeholder="Which test case should I run?"></textarea>
+      <div class="row" style="margin-top:6px">
+        <button id="send">Send</button>
+        <button id="stop" class="danger" hidden>Stop</button>
+        <span class="muted" id="hint"></span>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+
+async function api(path, body, method) {
+  const res = await fetch(path, {
+    method: method || (body === undefined ? 'GET' : 'POST'),
+    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fno-test-agent' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Request failed (' + res.status + ')');
+  return data;
+}
+
+let status = { browser: false, signedIn: false, busy: false };
+const log = $('log');
+function add(node) { log.appendChild(node); $('chatBody').scrollTop = $('chatBody').scrollHeight; return node; }
+function showError(t) { add(el('div', 'msg err', t)); }
+
+// ---------------------------------------------------------------- settings
+$('open').onclick = async () => {
+  $('open').disabled = true;
+  try {
+    await api('/api/session/start', { d365Url: $('d365Url').value, username: $('username').value, password: $('password').value });
+    $('password').value = ''; // not kept in the page after it has been used
+    refresh();
+  } catch (e) { $('viewNote').textContent = e.message; }
+  $('open').disabled = false;
+};
+$('close').onclick = () => api('/api/session/stop', {}).then(refresh).catch((e) => ($('viewNote').textContent = e.message));
+
+$('mcpConnect').onclick = async () => {
+  const note = $('mcpNote');
+  note.textContent = 'Connecting…';
+  try {
+    const r = await api('/api/mcp/connect', {
+      d365Url: $('d365Url').value, mcpUrl: $('mcpUrl').value, tenantId: $('tenantId').value,
+      clientId: $('clientId').value, token: $('mcpToken').value,
+    });
+    $('mcpToken').value = '';
+    if (r.userCode) {
+      note.textContent = '';
+      note.append('Open ', Object.assign(el('a', '', r.verificationUri), { href: r.verificationUri, target: '_blank', rel: 'noreferrer' }), ' and enter the code ', el('code', '', r.userCode), '. This page connects by itself once you have signed in.');
+    } else note.textContent = 'Connected.';
+  } catch (e) { note.textContent = e.message; }
+};
+
+// ---------------------------------------------------------------- web view
+const shot = $('shot');
+let shotTimer = null, polling = false;
+function nextShot(delay) {
+  clearTimeout(shotTimer);
+  shotTimer = setTimeout(() => { if (polling) shot.src = '/api/screenshot?t=' + Date.now(); }, delay);
+}
+shot.onload = () => { shot.hidden = false; $('viewEmpty').hidden = true; nextShot(500); };
+shot.onerror = () => nextShot(2000);
+
+let inputQueue = Promise.resolve();
+function sendInput(body) {
+  if (!status.browser || status.busy) return;
+  inputQueue = inputQueue.then(() => api('/api/input', body)).catch((e) => ($('viewNote').textContent = e.message));
+}
+shot.onclick = (e) => {
+  const r = shot.getBoundingClientRect();
+  $('view').focus();
+  sendInput({ kind: 'click', x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height });
+};
+$('view').addEventListener('keydown', (e) => {
+  const special = ['Enter', 'Tab', 'Escape', 'Backspace', 'Delete', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+  if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); sendInput({ kind: 'type', text: e.key }); }
+  else if (special.includes(e.key)) { e.preventDefault(); sendInput({ kind: 'key', key: e.key }); }
+});
+$('view').addEventListener('paste', (e) => {
+  const t = (e.clipboardData.getData('text') || '').slice(0, 300);
+  if (t) { e.preventDefault(); sendInput({ kind: 'type', text: t }); }
+});
+$('view').addEventListener('wheel', (e) => { if (status.browser && !status.busy) { e.preventDefault(); sendInput({ kind: 'scroll', dy: e.deltaY }); } }, { passive: false });
+
+async function refresh() {
+  try { status = await api('/api/status'); } catch { return; }
+  const pill = $('viewPill');
+  pill.textContent = !status.browser ? 'closed' : status.signedIn ? (status.busy ? 'agent working' : 'signed in') : 'waiting for sign-in';
+  pill.className = 'pill ' + (status.signedIn ? 'ok' : status.browser ? 'warn' : '');
+  $('close').disabled = !status.browser;
+  if (!status.browser) { polling = false; clearTimeout(shotTimer); shot.hidden = true; $('viewEmpty').hidden = false; }
+  else if (!polling) { polling = true; nextShot(0); }
+  $('viewNote').textContent = status.note || (status.browser ? (status.busy ? 'The agent is working, so the view is read-only. Press Stop to take over.' : 'Click the view, then type. Your typing goes straight to the page.') : '');
+  setMcp(status.mcp);
+  setBusy(status.busy);
+}
+function setMcp(m) {
+  $('mcpPill').textContent = m && m.connected ? 'connected · ' + m.tools + ' tools' : 'not connected';
+  $('mcpPill').className = 'pill ' + (m && m.connected ? 'ok' : '');
+}
+function setBusy(b) {
+  status.busy = b;
+  $('send').disabled = b; $('stop').hidden = !b; $('text').disabled = b;
+  $('hint').textContent = b ? 'Working…' : '';
+}
+setInterval(refresh, 2500); refresh();
+api('/api/config').then((c) => {
+  if (!c.demo) return;
+  $('apiKey').value = 'demo-no-key-needed'; $('d365Url').value = c.d365Url;
+  $('text').value = 'Purchase order end to end: create a PO for vendor US-101 with 10 units of item D0001, then confirm it.';
+  document.body.prepend(Object.assign(el('div', '', 'Demo mode: the F&O site is simulated and the agent is scripted. No Claude key, no real D365. Press Open D365, then Send.'), { style: 'background:#5b2a86;color:#fff;padding:6px 12px;font-size:13px' }));
+  document.querySelector('.app').style.height = 'calc(100% - 32px)';
+}).catch(() => {});
+
+// -------------------------------------------------------------------- chat
+$('send').onclick = async () => {
+  const text = $('text').value.trim();
+  if (!text) return;
+  try {
+    await api('/api/chat', { text, apiKey: $('apiKey').value, model: $('model').value, approveAll: $('approveAll').checked });
+    $('text').value = '';
+  } catch (e) { showError(e.message); }
+};
+$('text').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('send').click(); } });
+$('stop').onclick = () => api('/api/stop', {}).catch(() => {});
+$('reset').onclick = async () => {
+  try { await api('/api/reset', {}); location.reload(); } catch (e) { showError(e.message); }
+};
+
+function renderTestCase(d) {
+  const tc = d.testCase;
+  const box = el('div', 'tc');
+  box.append(el('strong', '', tc.title), el('div', 'muted', tc.objective || ''));
+  const res = el('div', '', 'Overall result: '); res.append(el('span', 'st-' + String(tc.overall_result).split(' ')[0], tc.overall_result)); box.append(res);
+  if (tc.preconditions && tc.preconditions.length) box.append(el('div', 'muted', 'Preconditions: ' + tc.preconditions.join(' · ')));
+  const table = el('table'); const head = el('tr');
+  ['#', 'Action', 'Data', 'Expected', 'Actual', 'Status'].forEach((h) => head.append(el('th', '', h)));
+  table.append(head);
+  for (const s of tc.steps) {
+    const tr = el('tr');
+    [s.n, s.action, s.test_data || '', s.expected, s.actual || ''].forEach((v) => tr.append(el('td', '', String(v))));
+    tr.append(el('td', 'st-' + String(s.status).split(' ')[0], s.status));
+    table.append(tr);
+  }
+  box.append(table);
+  if (tc.notes) box.append(el('div', 'muted', tc.notes));
+  const row = el('div', 'row');
+  const dl = el('button', 'ghost', 'Download .md');
+  dl.onclick = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([d.markdown], { type: 'text/markdown' }));
+    a.download = (tc.title || 'test-case').replace(/[^A-Za-z0-9 _-]+/g, '').trim().replace(/\s+/g, '-') + '.md';
+    a.click(); URL.revokeObjectURL(a.href);
+  };
+  const cp = el('button', 'ghost', 'Copy');
+  cp.onclick = () => navigator.clipboard.writeText(d.markdown).then(() => (cp.textContent = 'Copied'));
+  row.append(dl, cp);
+  box.append(row);
+  if (d.file) box.append(el('div', 'muted', 'Also saved to ' + d.file));
+  return box;
+}
+
+const approvals = {};
+const es = new EventSource('/api/events');
+const on = (type, fn) => es.addEventListener(type, (m) => fn(JSON.parse(m.data)));
+on('user', (d) => add(el('div', 'msg user', d.text)));
+on('text', (d) => add(el('div', 'msg bot', d.text)));
+on('action', (d) => add(el('div', 'msg act' + (d.ok ? '' : ' bad'), (d.ok ? '✓ ' : '✗ ') + d.text)));
+on('error', (d) => showError(d.message));
+on('status', (d) => { setBusy(d.busy); refresh(); });
+on('mcp', (d) => { setMcp(d); $('mcpNote').textContent = d.connected ? 'Connected.' : (d.error || 'Not connected.'); });
+on('test_case', (d) => add(renderTestCase(d)));
+on('approval_required', (d) => {
+  const box = el('div', 'msg appr');
+  box.append(el('strong', '', 'Approve this step? '), document.createTextNode(d.text));
+  if (d.detail) box.append(el('pre', '', d.detail));
+  const row = el('div', 'row');
+  const yes = el('button', '', 'Approve'), no = el('button', 'danger', 'Reject');
+  yes.onclick = () => api('/api/approve', { id: d.id, approve: true }).catch(() => {});
+  no.onclick = () => api('/api/approve', { id: d.id, approve: false }).catch(() => {});
+  row.append(yes, no); box.append(row);
+  approvals[d.id] = row;
+  add(box);
+});
+on('approval_result', (d) => { const row = approvals[d.id]; if (row) row.replaceChildren(el('span', 'muted', d.approved ? 'Approved' : 'Rejected')); });
+</script>
+</body>
+</html>
