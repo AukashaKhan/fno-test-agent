@@ -43,3 +43,9 @@ The MCP address defaults to your F&O address + `/mcp`. Microsoft's public pages 
 ## Automatic check on GitHub
 
 `.github/workflows/demo-test.yml` runs the demo end to end on every push (and on demand from the **Actions** tab). It saves a screenshot and the written test case as the `demo-run` download on the run's page. It checks that the code works; it does not host the website.
+
+## Online demo
+
+`pages-demo/index.html` is a browser-only demo (simulated F&O site, scripted agent, no keys) published with GitHub Pages from the `gh-pages` branch: https://aukashakhan.github.io/fno-test-agent/
+
+It shows how the website works. It cannot reach a real D365 or Claude; for that, run the real version on your computer with `start.bat`.

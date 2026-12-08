@@ -1,0 +1,32 @@
+name: Publish online demo
+
+# Copies the browser-only demo (pages-demo/) to the gh-pages branch, which GitHub
+# Pages serves. The demo uses a simulated F&O site and a scripted agent.
+
+on:
+  push:
+    branches: [main]
+    paths: ['pages-demo/**', '.github/workflows/publish-demo.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Push pages-demo to the gh-pages branch
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd pages-demo
+          touch .nojekyll
+          git init -q -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Publish demo from ${GITHUB_SHA::7}"
+          git push --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
