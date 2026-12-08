@@ -44,6 +44,7 @@
   .st-Pass { color: var(--ok); font-weight: 600; } .st-Fail { color: var(--bad); font-weight: 600; } .st-Not { color: var(--muted); }
   .composer { border-top: 1px solid var(--line); padding: 10px; }
   .composer textarea { resize: none; }
+  pre.code { font: 11.5px/1.45 Consolas, monospace; background: #f3f5f8; border: 1px solid var(--line); border-radius: 6px; padding: 8px; overflow: auto; max-height: 320px; margin: 8px 0 0; white-space: pre; }
   code { background: #eef1f5; padding: 1px 4px; border-radius: 4px; }
   @media (max-width: 1100px) { .app { grid-template-columns: 1fr; height: auto; } .view { min-height: 420px; } }
 </style>
@@ -107,7 +108,7 @@
     <header>Test agent <span><button id="reset" class="ghost" style="padding:3px 8px">New chat</button></span></header>
     <div class="body" id="chatBody">
       <div class="log" id="log">
-        <div class="msg bot">Tell me which test case you want, for example: <i>"Purchase order end to end: create a PO for vendor US-101 with 10 units of D0001, then confirm it."</i> I run it in the web view and write the test case with the results.</div>
+        <div class="msg bot">Tell me which test case you want, for example: <i>"Purchase order end to end: create a PO for vendor US-101 with 10 units of D0001, then confirm it."</i> I run it in the web view, then write the test case and a Playwright TypeScript script for it.</div>
       </div>
     </div>
     <div class="composer">
@@ -288,6 +289,17 @@ on('error', (d) => showError(d.message));
 on('status', (d) => { setBusy(d.busy); refresh(); });
 on('mcp', (d) => { setMcp(d); $('mcpNote').textContent = d.connected ? 'Connected.' : (d.error || 'Not connected.'); });
 on('test_case', (d) => add(renderTestCase(d)));
+on('script', (d) => {
+  const box = el('div', 'tc');
+  box.append(el('strong', '', 'Playwright script (TypeScript)'), el('div', 'muted', 'Generated from the steps that worked in the web view.'));
+  const pre = el('pre', 'code', d.code); box.append(pre);
+  const row = el('div', 'row'), dl = el('button', 'ghost', 'Download .spec.ts'), cp = el('button', 'ghost', 'Copy');
+  dl.onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([d.code], { type: 'text/plain' })); a.download = d.name || 'fno-test.spec.ts'; a.click(); URL.revokeObjectURL(a.href); };
+  cp.onclick = () => navigator.clipboard.writeText(d.code).then(() => (cp.textContent = 'Copied'));
+  row.append(dl, cp); box.append(row);
+  if (d.file) box.append(el('div', 'muted', 'Also saved to ' + d.file));
+  add(box);
+});
 on('approval_required', (d) => {
   const box = el('div', 'msg appr');
   box.append(el('strong', '', 'Approve this step? '), document.createTextNode(d.text));

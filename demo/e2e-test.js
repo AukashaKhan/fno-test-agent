@@ -36,11 +36,13 @@ try {
   await page.waitForTimeout(1500);
   await page.screenshot({ path: path.join(OUT, 'demo-run.png') });
 
-  const result = await page.locator('.tc').innerText();
+  const result = await page.locator('.tc').first().innerText();
+  const script = await page.locator('pre.code').innerText();
+  if (!script.includes("from '@playwright/test'") || !script.includes('.click()')) throw new Error('No Playwright script was generated.');
   const dir = path.join(OUT, '..', 'testcases');
   for (const f of fs.existsSync(dir) ? fs.readdirSync(dir) : []) fs.copyFileSync(path.join(dir, f), path.join(OUT, f));
   if (!/Overall result:\s*Pass/.test(result)) throw new Error('The demo test case did not pass:\n' + result);
-  console.log('Demo run passed.\n\n' + result);
+  console.log('Demo run passed.\n\n' + result + '\n\nGenerated Playwright script:\n\n' + script);
 } catch (e) {
   code = 1;
   console.error(e);

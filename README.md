@@ -4,7 +4,7 @@ A local website with three parts:
 
 - **Left: settings.** Paste your Claude API key, your F&O address, and your F&O username and password. Nothing is saved: the values live in the page and in the running program's memory, and are gone when you close them.
 - **Middle: F&O web view.** Your D365 F&O site, opened in a browser this program controls (Edge or Chrome already on your computer), shown live. You can click and type in it.
-- **Right: test agent chat.** Ask for a test case, for example "purchase order end to end". The agent runs the steps in the web view, asks you before any click that saves, confirms or posts, and then writes the test case (steps, data, expected result, actual result, pass/fail). You can download it; it is also saved in the `testcases` folder.
+- **Right: test agent chat.** Ask for a test case, for example "purchase order end to end". The agent runs the steps in the web view, asks you before any click that saves, confirms or posts, and then writes the test case (steps, data, expected result, actual result, pass/fail). It also generates a **Playwright TypeScript script** (`.spec.ts`) from the steps that worked, so the same test can be re-run with `npx playwright test`. You can download both; they are also saved in the `testcases` folder.
 
 ## Try it without any key (demo)
 

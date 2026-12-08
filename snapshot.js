@@ -50,6 +50,7 @@ export const SNAPSHOT_SRC = String.raw`function poSnapshot() {
       id,
       role: el.getAttribute('role') || (ctl && ctl.getAttribute('data-dyn-role')) || (tag === 'input' ? el.type || 'text' : tag),
       name: nameOf(el),
+      tag,
     };
     if (ctl) item.control = ctl.getAttribute('data-dyn-controlname');
     if (tag === 'input' || tag === 'textarea' || tag === 'select') {
