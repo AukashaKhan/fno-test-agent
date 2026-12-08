@@ -5,9 +5,12 @@
   "type": "module",
   "scripts": {
     "start": "node server.js",
-    "demo": "node demo/run-demo.js"
+    "demo": "node demo/run-demo.js",
+    "test:demo": "node demo/e2e-test.js"
   },
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "dependencies": {
     "playwright-core": "^1.49.0"
   }

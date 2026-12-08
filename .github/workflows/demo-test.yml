@@ -1,0 +1,42 @@
+name: Demo test
+
+# Runs the website in demo mode on GitHub's servers (simulated F&O site, scripted
+# agent, no keys) and saves a screenshot and the written test case.
+# This checks the code works. It does not host the website.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install
+        run: npm install
+
+      - name: Allow the browser sandbox on the runner
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+
+      - name: Run the demo end to end
+        run: npm run test:demo
+
+      - name: Save screenshot and test case
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: demo-run
+          path: e2e-output/
+          if-no-files-found: warn

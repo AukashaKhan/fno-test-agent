@@ -1,3 +1,4 @@
 node_modules/
 testcases/
 .env
+e2e-output/

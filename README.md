@@ -39,3 +39,7 @@ The MCP address defaults to your F&O address + `/mcp`. Microsoft's public pages 
 - The web view can only go to your F&O address and Microsoft sign-in pages. If your company signs in through its own page, start with `set EXTRA_ALLOWED_HOSTS=login.yourcompany.com`.
 - Deleting is blocked. Tick "Ask me before every click" on the left for extra care.
 - To watch the real browser window instead of the embedded view, start with `set HEADLESS=false`.
+
+## Automatic check on GitHub
+
+`.github/workflows/demo-test.yml` runs the demo end to end on every push (and on demand from the **Actions** tab). It saves a screenshot and the written test case as the `demo-run` download on the run's page. It checks that the code works; it does not host the website.
