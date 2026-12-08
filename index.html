@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>FNO Test Agent · online demo</title>
+<style>
+  :root { --bg:#f3f5f8; --panel:#fff; --line:#d9dee6; --ink:#1c2530; --muted:#667080; --accent:#0b5cad; --ok:#1f7a3a; --warn:#b26a00; --bad:#b3261e; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { font: 14px/1.45 "Segoe UI", system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+  .app { display: grid; grid-template-columns: 300px minmax(0, 1fr) 390px; gap: 10px; height: 100%; padding: 10px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; min-height: 0; }
+  .panel > header { padding: 10px 12px; border-bottom: 1px solid var(--line); font-weight: 600; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .body { padding: 12px; overflow: auto; flex: 1; min-height: 0; }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 3px; }
+  input[type=text], input[type=password], textarea { width: 100%; padding: 7px 8px; border: 1px solid var(--line); border-radius: 6px; font: inherit; background: #fff; color: inherit; }
+  input:focus, textarea:focus, .view:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button { font: inherit; padding: 7px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--accent); color: #fff; cursor: pointer; }
+  button.ghost { background: #fff; color: var(--accent); }
+  button.danger { background: var(--bad); border-color: var(--bad); }
+  button:disabled { opacity: .5; cursor: default; }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .pill { font-size: 12px; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+  .pill.ok { color: var(--ok); border-color: var(--ok); } .pill.warn { color: var(--warn); border-color: var(--warn); }
+  h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 16px 0 0; border-top: 1px solid var(--line); padding-top: 12px; }
+  h3:first-child { border: 0; padding: 0; margin: 0; }
+  .view { flex: 1; min-height: 0; display: flex; align-items: flex-start; justify-content: center; background: #e9edf2; overflow: auto; }
+  .view img { width: 100%; display: block; cursor: pointer; }
+  .view .empty { margin: auto; text-align: center; color: var(--muted); max-width: 420px; padding: 24px; }
+  .log { display: flex; flex-direction: column; gap: 8px; }
+  .msg { padding: 8px 10px; border-radius: 8px; white-space: pre-wrap; word-break: break-word; }
+  .msg.user { background: #e7f0fb; align-self: flex-end; max-width: 90%; }
+  .msg.bot { background: #f3f5f8; }
+  .msg.act { font-size: 12px; color: var(--muted); padding: 2px 4px; }
+  .msg.act.bad, .msg.err { color: var(--bad); }
+  .msg.err { background: #fdecea; }
+  .msg.appr { background: #fff6e5; border: 1px solid #f1cf8f; }
+  .msg.appr pre { font-size: 11px; overflow: auto; max-height: 160px; margin: 6px 0 0; }
+  .tc { border: 1px solid var(--line); border-radius: 8px; padding: 10px; background: #fff; }
+  .tc table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
+  .tc th, .tc td { border-top: 1px solid var(--line); padding: 5px 4px; text-align: left; vertical-align: top; }
+  .st-Pass { color: var(--ok); font-weight: 600; } .st-Fail { color: var(--bad); font-weight: 600; } .st-Not { color: var(--muted); }
+  .composer { border-top: 1px solid var(--line); padding: 10px; }
+  .composer textarea { resize: none; }
+  code { background: #eef1f5; padding: 1px 4px; border-radius: 4px; }
+  @media (max-width: 1100px) { .app { grid-template-columns: 1fr; height: auto; } .view { min-height: 420px; } }
+</style>
+<style>
+  .banner { background:#5b2a86; color:#fff; padding:6px 12px; font-size:13px; }
+  .banner a { color:#fff; }
+  .app { height: calc(100% - 32px); }
+  pre.code { font: 11.5px/1.45 Consolas, monospace; background: #f3f5f8; border: 1px solid var(--line); border-radius: 6px; padding: 8px; overflow: auto; max-height: 320px; margin: 8px 0 0; white-space: pre; }
+  iframe { width:100%; height:100%; border:0; background:#fff; }
+  input:disabled { background:#f3f5f8; color:#667080; }
+</style>
+</head>
+<body>
+<div class="banner">Online demo: the F&amp;O site is simulated and the agent is scripted. No Claude key, no real D365, nothing leaves this page. The real version runs on your own computer: <a href="https://github.com/AukashaKhan/fno-test-agent">get it on GitHub</a>.</div>
+<div class="app">
+  <section class="panel">
+    <header>Settings <span class="muted">not used in the demo</span></header>
+    <div class="body">
+      <h3>Claude</h3>
+      <label for="apiKey">Claude API key</label><input id="apiKey" type="password" disabled placeholder="not needed in the demo" />
+      <label for="model">Model</label><input id="model" type="text" disabled value="scripted demo agent" />
+      <h3>Dynamics 365 F&amp;O</h3>
+      <label for="d365Url">F&amp;O address</label><input id="d365Url" type="text" disabled value="simulated site" />
+      <label for="username">Username</label><input id="username" type="text" disabled placeholder="not needed in the demo" />
+      <label for="password">Password</label><input id="password" type="password" disabled placeholder="not needed in the demo" />
+      <div class="muted" style="margin-top:8px">In the real version you paste these here. They are not saved, and the agent works in your real F&amp;O site.</div>
+      <h3>F&amp;O MCP server <span class="pill">not in the demo</span></h3>
+      <div class="muted" style="margin-top:8px">The real version can also connect to Microsoft's D365 ERP MCP server with an Entra app.</div>
+      <h3>Safety</h3>
+      <label style="display:flex;gap:6px;align-items:center;color:inherit;font-size:13px"><input id="approveAll" type="checkbox" /> Ask me before every click</label>
+      <div class="muted">Clicks that save, confirm or post always ask first.</div>
+      <h3>Test data in this demo</h3>
+      <div class="muted" style="margin-top:8px">Vendors: US-101, US-104, 1001<br>Items: D0001, D0002, A0001<br>Try a wrong vendor or item to see a failed test.</div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <header>F&amp;O web view <span class="pill ok">simulated site</span></header>
+    <div class="view" style="align-items:stretch"><iframe id="erp" title="Simulated F&O site"></iframe></div>
+    <div class="muted" style="padding:6px 12px">You can click and type in the simulated site yourself too.</div>
+  </section>
+
+  <section class="panel">
+    <header>Test agent <span><button id="reset" class="ghost" style="padding:3px 8px">New chat</button></span></header>
+    <div class="body" id="chatBody"><div class="log" id="log">
+      <div class="msg bot">Tell me which test case you want. I run it in the web view, then write the test case and a Playwright TypeScript script. Press Send to try the example.</div>
+    </div></div>
+    <div class="composer">
+      <textarea id="text" rows="3">Purchase order end to end: create a PO for vendor US-101 with 10 units of item D0001, then confirm it.</textarea>
+      <div class="row" style="margin-top:6px"><button id="send">Send</button><button id="stop" class="danger" hidden>Stop</button><span class="muted" id="hint"></span></div>
+    </div>
+  </section>
+</div>
+
+<script type="text/plain" id="snapsrc">function poSnapshot() {
+  const MAX = 160;
+  const vis = (el) => {
+    const r = el.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) return false;
+    const s = getComputedStyle(el);
+    return s.visibility !== 'hidden' && s.display !== 'none' && s.opacity !== '0';
+  };
+  const clean = (t) => (t || '').replace(/\s+/g, ' ').trim().slice(0, 90);
+
+  document.querySelectorAll('[data-po-id]').forEach((n) => n.removeAttribute('data-po-id'));
+
+  const dialogs = Array.from(
+    document.querySelectorAll('[role="dialog"], .dialog-container, .dialog-popup, .flyout-container'),
+  ).filter(vis);
+  const root = dialogs.length ? dialogs[dialogs.length - 1] : document.body;
+
+  const SEL = [
+    'button', 'a[href]', 'input:not([type="hidden"])', 'select', 'textarea',
+    '[role="button"]', '[role="tab"]', '[role="menuitem"]', '[role="option"]',
+    '[role="checkbox"]', '[role="combobox"]', '[role="row"]',
+    '[data-dyn-role="Button"]', '[data-dyn-role="CommandButton"]', '[data-dyn-role="MenuItemButton"]',
+    '[data-dyn-role="DropDialogButton"]', '[data-dyn-role="TabPage"]', '[data-dyn-role="Tab"]',
+  ].join(',');
+
+  const nameOf = (el) => {
+    if (el.getAttribute('role') === 'row') return clean(el.innerText);
+    const aria = el.getAttribute('aria-label');
+    if (aria) return clean(aria);
+    if (el.labels && el.labels[0]) return clean(el.labels[0].innerText);
+    const ctl = el.closest('[data-dyn-controlname]');
+    const lbl = ctl && ctl.querySelector('label, .dyn-label-wrapper, .dyn-label');
+    if (lbl && lbl.innerText) return clean(lbl.innerText);
+    if (el.title) return clean(el.title);
+    const txt = clean(el.innerText);
+    if (txt) return txt;
+    if (el.placeholder) return clean(el.placeholder);
+    return ctl ? clean(ctl.getAttribute('data-dyn-controlname')) : '';
+  };
+
+  const all = Array.from(root.querySelectorAll(SEL)).filter(vis);
+  const nodes = all.slice(0, MAX);
+  const elements = nodes.map((el, i) => {
+    const id = i + 1;
+    const tag = el.tagName.toLowerCase();
+    const ctl = el.closest('[data-dyn-controlname]');
+    const item = {
+      id,
+      role: el.getAttribute('role') || (ctl && ctl.getAttribute('data-dyn-role')) || (tag === 'input' ? el.type || 'text' : tag),
+      name: nameOf(el),
+    };
+    if (ctl) item.control = ctl.getAttribute('data-dyn-controlname');
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') {
+      if (el.type === 'checkbox' || el.type === 'radio') item.checked = el.checked;
+      else item.value = clean(el.value);
+    }
+    if (el.getAttribute('aria-checked') !== null) item.checked = el.getAttribute('aria-checked') === 'true';
+    if (el.disabled || el.getAttribute('aria-disabled') === 'true') item.disabled = true;
+    el.setAttribute('data-po-id', String(id));
+    return item;
+  });
+
+  const messages = [];
+  document
+    .querySelectorAll('[role="alert"], [class*="messageBar"], [class*="message-bar"], [class*="infolog"]')
+    .forEach((n) => {
+      if (!vis(n)) return;
+      const t = clean(n.innerText);
+      if (t && !messages.includes(t) && messages.length < 5) messages.push(t);
+    });
+
+  return {
+    url: location.href.slice(0, 300),
+    title: clean(document.title),
+    dialog: dialogs.length > 0,
+    messages,
+    elements,
+    truncated: all.length > MAX,
+  };
+}</script>
+<script type="text/plain" id="erpcss">
+body{font:14px "Segoe UI",system-ui,sans-serif;margin:0;color:#1c2530;background:#fff}
+.demo{background:#5b2a86;color:#fff;padding:6px 16px;font-size:12px}
+nav{background:#243447;color:#fff;padding:10px 16px;font-weight:600}
+main{padding:16px 20px} h1{font-size:20px;margin:0 0 12px}
+.bar{display:flex;gap:8px;margin:0 0 14px;border-bottom:1px solid #d9dee6;padding-bottom:10px}
+button{font:inherit;padding:6px 14px;border:1px solid #243447;background:#fff;border-radius:3px;cursor:pointer}
+button.primary{background:#243447;color:#fff}
+table{border-collapse:collapse;width:100%} th,td{border-bottom:1px solid #e3e7ed;padding:7px 8px;text-align:left}
+th{font-size:12px;color:#667080} input{font:inherit;padding:6px;border:1px solid #9aa5b1;border-radius:3px}
+.fields{display:flex;gap:24px;margin:0 0 16px} .fields div span{display:block;font-size:12px;color:#667080}
+.alert{padding:8px 12px;margin:0 0 12px;border-left:4px solid #1f7a3a;background:#eaf6ee} .alert.err{border-color:#b3261e;background:#fdecea}
+.dlg{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center}
+.dlg[hidden]{display:none}
+.dlg>div{background:#fff;padding:20px;width:360px;border-radius:4px} .dlg label{display:block;font-size:12px;color:#667080;margin-bottom:4px}
+.line{display:flex;gap:8px;align-items:end;margin:12px 0} .line label{display:block;font-size:12px;color:#667080}
+</script>
+<script>
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const log = $('log');
+function add(node) { log.appendChild(node); $('chatBody').scrollTop = $('chatBody').scrollHeight; return node; }
+
+// ------------------------------------------------ simulated F&O site (inside the frame)
+const ERP_APP = `
+const vendors = { 'US-101': 'Fabrikam Supplier', 'US-104': 'Contoso Parts', '1001': 'Acme Office Supplies' };
+const items = { D0001: ['MidRangeSpeaker', 25], D0002: ['Cabinet', 40], A0001: ['HDMI 6ft cable', 6.5] };
+const orders = []; let seq = 122; let current = null;
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const main = () => document.querySelector('main');
+function list() {
+  current = null; document.title = 'All purchase orders';
+  const rows = orders.slice().reverse().map((o) => '<tr role="row"><td>' + o.id + '</td><td>' + esc(o.vendor) + '</td><td>' + esc(vendors[o.vendor]) + '</td><td>' + o.status + '</td></tr>').join('')
+    + '<tr role="row"><td>PO-000121</td><td>US-104</td><td>Contoso Parts</td><td>Invoiced</td></tr>';
+  main().innerHTML = '<h1>All purchase orders</h1><div class="bar"><button class="primary" id="new">New</button><button>Edit</button></div>'
+    + '<table><tr><th>Purchase order</th><th>Vendor account</th><th>Name</th><th>Approval status</th></tr>' + rows + '</table>'
+    + '<div class="dlg" role="dialog" id="dlg" hidden><div><h1>Create purchase order</h1><div id="err"></div><label for="v">Vendor account</label><input id="v" aria-label="Vendor account" style="width:100%">'
+    + '<div class="bar" style="border:0;margin-top:14px"><button class="primary" id="ok">OK</button><button id="cancel">Cancel</button></div></div></div>';
+  const d = document.getElementById('dlg');
+  document.getElementById('new').onclick = () => { d.hidden = false; document.getElementById('v').focus(); };
+  document.getElementById('cancel').onclick = () => { d.hidden = true; };
+  document.getElementById('ok').onclick = () => {
+    const vendor = document.getElementById('v').value.trim();
+    if (!vendors[vendor]) { document.getElementById('err').innerHTML = '<div class="alert err" role="alert">Vendor account ' + esc(vendor || '(empty)') + ' does not exist.</div>'; return; }
+    const o = { id: 'PO-' + String(++seq).padStart(6, '0'), vendor, status: 'Draft', lines: [], msg: '', err: false };
+    orders.push(o); order(o);
+  };
+}
+function order(o) {
+  current = o; document.title = o.id + ' : ' + vendors[o.vendor];
+  const total = o.lines.reduce((s, l) => s + l.qty * l.price, 0), locked = o.status === 'Confirmed', dis = locked ? ' disabled' : '';
+  const lines = o.lines.map((l, i) => '<tr role="row"><td>' + (i + 1) + '</td><td>' + l.item + '</td><td>' + esc(items[l.item][0]) + '</td><td>' + l.qty + '</td><td>' + l.price.toFixed(2) + '</td><td>' + (l.qty * l.price).toFixed(2) + '</td></tr>').join('');
+  main().innerHTML = '<h1>' + o.id + ' : ' + esc(vendors[o.vendor]) + '</h1>' + (o.msg ? '<div class="alert' + (o.err ? ' err' : '') + '" role="alert">' + esc(o.msg) + '</div>' : '')
+    + '<div class="bar"><button id="save">Save</button><button class="primary" id="confirm"' + dis + '>Confirm</button><button id="back">Back to list</button></div>'
+    + '<div class="fields"><div><span>Vendor account</span>' + esc(o.vendor) + '</div><div><span>Approval status</span>' + o.status + '</div><div><span>Order total</span>' + total.toFixed(2) + ' USD</div></div>'
+    + '<h1 style="font-size:16px">Purchase order lines</h1><div class="line"><div><label for="i">Item number</label><input id="i" aria-label="Item number"' + dis + '></div>'
+    + '<div><label for="q">Quantity</label><input id="q" aria-label="Quantity" style="width:90px"' + dis + '></div><button id="add"' + dis + '>Add line</button></div>'
+    + '<table><tr><th>Line</th><th>Item number</th><th>Product name</th><th>Quantity</th><th>Unit price</th><th>Net amount</th></tr>' + lines + '</table>';
+  o.msg = ''; o.err = false;
+  document.getElementById('back').onclick = list;
+  document.getElementById('save').onclick = () => { o.msg = 'Saved.'; order(o); };
+  document.getElementById('add').onclick = () => {
+    const item = document.getElementById('i').value.trim().toUpperCase(), qty = Number(document.getElementById('q').value);
+    if (!items[item]) { o.msg = 'Item number ' + (item || '(empty)') + ' does not exist.'; o.err = true; }
+    else if (!(qty > 0)) { o.msg = 'Quantity must be greater than zero.'; o.err = true; }
+    else { o.lines.push({ item, qty, price: items[item][1] }); o.msg = 'Line added: ' + qty + ' x ' + item + '.'; }
+    order(o);
+  };
+  document.getElementById('confirm').onclick = () => {
+    if (!o.lines.length) { o.msg = 'The purchase order has no lines and cannot be confirmed.'; o.err = true; }
+    else { o.status = 'Confirmed'; o.msg = 'Operation completed: purchase order ' + o.id + ' confirmed.'; }
+    order(o);
+  };
+}
+window.erp = { open: (mi) => list(), hasError: () => !!document.querySelector('.alert.err') };
+list();
+`;
+const frame = $('erp');
+function bootErp() {
+  const doc = frame.contentDocument;
+  doc.open();
+  doc.write('<!doctype html><html><head><meta charset="utf-8"><title>Demo ERP</title><style>' + $('erpcss').textContent + '</style></head><body>'
+    + '<div class="demo">Simulated finance and operations site for the demo. Not Microsoft Dynamics 365, no real data.</div><nav>Demo ERP · Legal entity USMF</nav><main></main>'
+    + '<scr' + 'ipt>' + ERP_APP + '</scr' + 'ipt></body></html>');
+  doc.close();
+}
+bootErp();
+
+// --------------------------------------------------------- web view actions
+const snapshot = () => frame.contentWindow.eval('(' + $('snapsrc').textContent + ')()');
+function find(name) {
+  const s = snapshot();
+  const e = s.elements.find((x) => x.name.toLowerCase().startsWith(name.toLowerCase()) && !x.disabled);
+  if (!e) throw new Error('I could not find "' + name + '" on the page.');
+  return frame.contentDocument.querySelector('[data-po-id="' + e.id + '"]');
+}
+const click = (name) => find(name).click();
+async function type(name, value) {
+  const input = find(name); input.focus(); input.value = '';
+  for (const ch of String(value)) { input.value += ch; await sleep(45); }
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+}
+const pageMessage = () => (snapshot().messages || []).join(' | ');
+
+// ------------------------------------------------------------ scripted agent
+let running = false, stopFlag = false, pendingApproval = null;
+function setBusy(b) { running = b; $('send').disabled = b; $('stop').hidden = !b; $('text').disabled = b; $('hint').textContent = b ? 'Working…' : ''; }
+
+function approval(text) {
+  const box = el('div', 'msg appr');
+  box.append(el('strong', '', 'Approve this step? '), document.createTextNode(text));
+  const row = el('div', 'row'), yes = el('button', '', 'Approve'), no = el('button', 'danger', 'Reject');
+  row.append(yes, no); box.append(row); add(box);
+  return new Promise((resolve) => {
+    const done = (ok) => { pendingApproval = null; row.replaceChildren(el('span', 'muted', ok ? 'Approved' : 'Rejected')); resolve(ok); };
+    pendingApproval = done; yes.onclick = () => done(true); no.onclick = () => done(false);
+  });
+}
+
+async function runTest(ask) {
+  const vendor = (ask.match(/vendor\s+([A-Za-z0-9-]+)/i) || [])[1] || 'US-101';
+  const item = ((ask.match(/item\s+([A-Za-z0-9-]+)/i) || ask.match(/\b([A-Z]\d{4})\b/) || [])[1] || 'D0001').toUpperCase();
+  const qty = (ask.match(/(\d+)\s*(units|pcs|pieces|x\b)/i) || [])[1] || '10';
+  const wantConfirm = !/\b(do not|don't|without)\s+confirm/i.test(ask);
+  add(el('div', 'msg bot', "Scripted demo agent. I'll run a purchase order test for vendor " + vendor + ': ' + qty + ' x ' + item + (wantConfirm ? ', then confirm it.' : '.')));
+
+  let po = '';
+  const tc = [
+    { n: 1, action: 'Open All purchase orders', test_data: 'Legal entity USMF', expected: 'The purchase order list opens',
+      acts: [['Open page PurchTableListPage in usmf', () => frame.contentWindow.erp.open('PurchTableListPage')]], pass: () => 'List page opened' },
+    { n: 2, action: 'Click New and enter the vendor account, then OK', test_data: 'Vendor ' + vendor, expected: 'A new purchase order is created for the vendor',
+      acts: [['Click "New"', () => click('New')], ['Type "' + vendor + '" into "Vendor account"', () => type('Vendor account', vendor)], ['Click "OK"', () => click('OK'), true]],
+      pass: () => { po = (frame.contentDocument.title.match(/PO-\d{6}/) || [])[0] || ''; if (!po) throw new Error(pageMessage() || 'No purchase order was created'); return po + ' created'; } },
+    { n: 3, action: 'Add an order line', test_data: 'Item ' + item + ', quantity ' + qty, expected: 'The line is added with price and net amount',
+      acts: [['Type "' + item + '" into "Item number"', () => type('Item number', item)], ['Type "' + qty + '" into "Quantity"', () => type('Quantity', qty)], ['Click "Add line"', () => click('Add line')]],
+      pass: () => { if (frame.contentWindow.erp.hasError()) throw new Error(pageMessage()); return 'Message shown: ' + pageMessage(); } },
+  ];
+  if (wantConfirm) tc.push({ n: 4, action: 'Click Confirm', test_data: '', expected: 'Approval status changes to Confirmed',
+    acts: [['Click "Confirm"', () => click('Confirm'), true]],
+    pass: () => { if (frame.contentWindow.erp.hasError() || !/confirmed/i.test(pageMessage())) throw new Error(pageMessage() || 'No confirmation message'); return 'Message shown: ' + pageMessage(); } });
+
+  let failed = false, lastMsg = '';
+  const rec = [];
+  for (const step of tc) {
+    if (failed || stopFlag) { step.status = 'Not run'; step.actual = ''; continue; }
+    try {
+      for (const [text, fn, commits] of step.acts) {
+        if (stopFlag) throw new Error('Stopped by you');
+        if (commits || $('approveAll').checked && /^Click/.test(text)) { if (!(await approval(text))) throw new Error('You rejected: ' + text); }
+        await fn(); add(el('div', 'msg act', '✓ ' + text)); rec.push({ text, code: codeFor(text) }); await sleep(650);
+      }
+      step.actual = step.pass(); step.status = 'Pass';
+      const m = pageMessage(); if (m && m !== lastMsg && rec.length) rec[rec.length - 1].expect = m; lastMsg = m;
+    } catch (e) {
+      step.actual = String(e.message || e); step.status = 'Fail'; failed = true;
+      add(el('div', 'msg act bad', '✗ Step ' + step.n + ': ' + step.actual));
+    }
+  }
+  const overall = tc.every((s) => s.status === 'Pass') ? 'Pass' : tc.some((s) => s.status === 'Fail') ? 'Fail' : 'Not run';
+  const testCase = {
+    title: 'Purchase order: create, add line' + (wantConfirm ? ', confirm' : ''),
+    objective: 'Verify that a purchase order can be created for a vendor, a line added' + (wantConfirm ? ', and the order confirmed.' : '.'),
+    preconditions: ['Vendor ' + vendor + ' exists', 'Item ' + item + ' is released to legal entity USMF', 'User can create and confirm purchase orders'],
+    steps: tc.map(({ n, action, test_data, expected, actual, status }) => ({ n, action, test_data, expected, actual, status })),
+    overall_result: overall, notes: 'Demo run against the simulated site.',
+  };
+  add(renderTestCase(testCase));
+  if (rec.length) add(renderScript(playwrightScript(testCase.title, rec)));
+  add(el('div', 'msg bot', overall === 'Pass' ? 'Done. The test passed and ' + po + ' was created' + (wantConfirm ? ' and confirmed.' : '.') + ' The test case is in the card with the results.'
+    : 'The test did not pass. The failing step and the message from the site are in the test case.'));
+}
+
+// Playwright TypeScript script, built from the actions that worked.
+function codeFor(text) {
+  const q = JSON.stringify;
+  let m;
+  if ((m = text.match(/^Open page (\w+) in (\w+)$/))) return ['await page.goto(`${BASE}/?cmp=' + m[2] + '&mi=' + m[1] + '`);'];
+  if ((m = text.match(/^Click "(.*)"$/))) return ['await page.getByRole(\'button\', { name: ' + q(m[1]) + ', exact: true }).click();'];
+  if ((m = text.match(/^Type "(.*)" into "(.*)"$/))) {
+    const loc = 'page.getByLabel(' + q(m[2]) + ', { exact: true })';
+    return ['await ' + loc + '.click();', 'await ' + loc + '.fill(' + q(m[1]) + ');', "await page.keyboard.press('Tab');"];
+  }
+  return [];
+}
+function playwrightScript(title, rec) {
+  const body = [];
+  rec.forEach((r, i) => {
+    body.push('  // ' + (i + 1) + '. ' + r.text, ...r.code.map((l) => '  ' + l));
+    if (r.expect) body.push('  await expect(page.getByText(/' + r.expect.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&').replace(/\d+/g, '\\d+') + '/).first()).toBeVisible();');
+    body.push('');
+  });
+  return ["import { test, expect } from '@playwright/test';", '',
+    '// Generated by FNO Test Agent from a recorded run (online demo, simulated site).',
+    '// Run it with:  npx playwright test', '// Set D365_URL to the site address first.',
+    "const BASE = (process.env.D365_URL ?? 'https://your-fno-address').replace(/\\/+$/, '');", '',
+    'test(' + JSON.stringify(title) + ', async ({ page }) => {', ...body.slice(0, -1), '});', ''].join('\n');
+}
+function renderScript(code) {
+  const box = el('div', 'tc');
+  box.append(el('strong', '', 'Playwright script (TypeScript)'), el('div', 'muted', 'Generated from the steps that worked in the web view.'), el('pre', 'code', code));
+  const row = el('div', 'row'), dl = el('button', 'ghost', 'Download .spec.ts'), cp = el('button', 'ghost', 'Copy');
+  dl.onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([code], { type: 'text/plain' })); a.download = 'purchase-order.spec.ts'; a.click(); URL.revokeObjectURL(a.href); };
+  cp.onclick = () => navigator.clipboard.writeText(code).then(() => (cp.textContent = 'Copied'));
+  row.append(dl, cp); box.append(row);
+  return box;
+}
+
+function markdown(tc) {
+  const cell = (s) => String(s ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+  const out = ['# ' + tc.title, '', '**Objective:** ' + tc.objective, '**Overall result:** ' + tc.overall_result, '', '## Preconditions', '', ...tc.preconditions.map((p) => '- ' + p), '',
+    '## Steps', '', '| # | Action | Test data | Expected result | Actual result | Status |', '|---|---|---|---|---|---|'];
+  for (const s of tc.steps) out.push('| ' + [s.n, cell(s.action), cell(s.test_data), cell(s.expected), cell(s.actual), s.status].join(' | ') + ' |');
+  return out.join('\n') + '\n\n## Notes\n\n' + tc.notes + '\n';
+}
+
+function renderTestCase(tc) {
+  const box = el('div', 'tc');
+  box.append(el('strong', '', tc.title), el('div', 'muted', tc.objective));
+  const res = el('div', '', 'Overall result: '); res.append(el('span', 'st-' + tc.overall_result.split(' ')[0], tc.overall_result)); box.append(res);
+  box.append(el('div', 'muted', 'Preconditions: ' + tc.preconditions.join(' · ')));
+  const table = el('table'), head = el('tr');
+  ['#', 'Action', 'Data', 'Expected', 'Actual', 'Status'].forEach((h) => head.append(el('th', '', h))); table.append(head);
+  for (const s of tc.steps) {
+    const tr = el('tr'); [s.n, s.action, s.test_data, s.expected, s.actual].forEach((v) => tr.append(el('td', '', String(v))));
+    tr.append(el('td', 'st-' + s.status.split(' ')[0], s.status)); table.append(tr);
+  }
+  box.append(table, el('div', 'muted', tc.notes));
+  const row = el('div', 'row'), dl = el('button', 'ghost', 'Download .md'), cp = el('button', 'ghost', 'Copy');
+  dl.onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([markdown(tc)], { type: 'text/markdown' })); a.download = 'purchase-order-test-case.md'; a.click(); URL.revokeObjectURL(a.href); };
+  cp.onclick = () => navigator.clipboard.writeText(markdown(tc)).then(() => (cp.textContent = 'Copied'));
+  row.append(dl, cp); box.append(row);
+  return box;
+}
+
+$('send').onclick = async () => {
+  const text = $('text').value.trim();
+  if (!text || running) return;
+  add(el('div', 'msg user', text)); $('text').value = '';
+  setBusy(true); stopFlag = false;
+  try { await runTest(text); } catch (e) { add(el('div', 'msg err', String(e.message || e))); }
+  setBusy(false);
+};
+$('text').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('send').click(); } });
+$('stop').onclick = () => { stopFlag = true; if (pendingApproval) pendingApproval(false); };
+$('reset').onclick = () => location.reload();
+</script>
+</body>
+</html>
