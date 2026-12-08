@@ -73,6 +73,7 @@
         <button id="open">Open D365</button>
         <button id="close" class="ghost" disabled>Close</button>
       </div>
+      <div class="muted" id="viewNoteHosted" hidden style="margin-top:6px">This site runs on a shared server. What you enter here is sent to that server over an encrypted connection, used for your session only, and not saved.</div>
       <div class="muted" style="margin-top:6px">Username and password are typed into the Microsoft sign-in page for you. If Microsoft asks for a verification code, finish it in the web view.</div>
 
       <h3>F&amp;O MCP server <span class="pill" id="mcpPill">not connected</span></h3>
@@ -224,6 +225,18 @@ function setBusy(b) {
 }
 setInterval(refresh, 2500); refresh();
 api('/api/config').then((c) => {
+  if (c.needsCode) {
+    const veil = el('div'); veil.style.cssText = 'position:fixed;inset:0;background:rgba(20,28,38,.6);display:flex;align-items:center;justify-content:center;z-index:10';
+    const card = el('form', 'panel'); card.style.cssText = 'padding:20px;width:320px;display:block';
+    const input = Object.assign(el('input'), { type: 'password', id: 'accessCode', autocomplete: 'off' });
+    const err = el('div', 'muted'); err.style.color = 'var(--bad)';
+    card.append(el('strong', '', 'FNO Test Agent'), Object.assign(el('label', '', 'Access code'), { htmlFor: 'accessCode' }), input, err);
+    const row = el('div', 'row'); row.append(el('button', '', 'Enter')); card.append(row);
+    card.onsubmit = async (e) => { e.preventDefault(); try { await api('/api/login', { code: input.value }); location.reload(); } catch (x) { err.textContent = x.message; } };
+    veil.append(card); document.body.append(veil); input.focus();
+    return;
+  }
+  if (c.hosted) $('viewNoteHosted').hidden = false;
   if (!c.demo) return;
   $('apiKey').value = 'demo-no-key-needed'; $('d365Url').value = c.d365Url;
   $('text').value = 'Purchase order end to end: create a PO for vendor US-101 with 10 units of item D0001, then confirm it.';

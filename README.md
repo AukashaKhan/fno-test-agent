@@ -27,9 +27,31 @@ With MCP connected, the agent can also look up and check F&O data through Micros
 
 The MCP address defaults to your F&O address + `/mcp`. Microsoft's public pages do not state the address, so check it for your environment.
 
+## Host it online (clients use it with no download)
+
+GitHub cannot run this website, because it needs a server that controls a browser. The repository includes what a hosting service needs: a `Dockerfile` and a Render blueprint (`render.yaml`).
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/AukashaKhan/fno-test-agent)
+
+1. Create an account at render.com and press the button above (or New > Blueprint, and pick this repository).
+2. Render builds the site and gives it an address like `https://fno-test-agent.onrender.com`.
+3. In Render, open the service's **Environment** tab and copy the generated `ACCESS_CODE`. Give your clients the address and that code.
+4. A client opens the address, enters the access code, fills in their Claude key and F&O details on the left, and uses it.
+
+In hosted mode (`HOSTED=1`):
+
+- Every visitor has a private session; they cannot see each other's web view, chat or values.
+- An access code is required, so strangers cannot use your server.
+- The web view only opens addresses ending in `.dynamics.com` (add others with `ALLOWED_D365_HOSTS`).
+- Nothing is written to disk. Sessions and their web views close after 30 idle minutes.
+- `MAX_BROWSERS` limits how many people can have a web view open at once (default 2). Each one needs roughly 500 MB to 1 GB of memory, which is why the blueprint asks for Render's 2 GB plan (paid).
+
+Know before you offer it to clients: their F&O password and Claude key pass through your server (encrypted in transit, kept in memory only). Microsoft may also block or challenge sign-ins that come from a data-centre address.
+
 ## What has and has not been tested
 
 - Tested: the website, the web view, the agent loop, approvals, and the written test case, all against the simulated site in demo mode. The MCP client was tested against a small stand-in server.
+- Tested for hosted mode: private sessions per visitor, the access code, and the address restriction. Not tested: the Docker image and a deployment on Render.
 - Not tested: a real D365 F&O site, the Microsoft sign-in auto-fill, the real Claude API, and Microsoft's MCP server with Entra sign-in. Expect the page reading (`snapshot.js`) to need tuning on real F&O screens.
 
 ## Things you should know

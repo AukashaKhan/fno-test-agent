@@ -1,0 +1,14 @@
+# Render blueprint: builds the Dockerfile and runs the site with an access code.
+services:
+  - type: web
+    name: fno-test-agent
+    runtime: docker
+    plan: standard        # 2 GB memory. F&O is a heavy page; smaller plans are likely to run out of memory.
+    healthCheckPath: /healthz
+    envVars:
+      - key: HOSTED
+        value: "1"
+      - key: ACCESS_CODE
+        generateValue: true
+      - key: MAX_BROWSERS
+        value: "2"

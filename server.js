@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { SNAPSHOT_SRC } from './snapshot.js';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -16,6 +17,20 @@ const HEADLESS = process.env.HEADLESS !== 'false';
 const VIEW = { width: 1280, height: 800 };
 const MAX_STEPS = Number(process.env.MAX_AGENT_STEPS || 60);
 
+// Hosted mode (HOSTED=1): the site runs on a server for several people at once.
+// Each visitor gets a private session, an access code is required, and the web view
+// may only open Dynamics addresses.
+const HOSTED = process.env.HOSTED === '1';
+const MAX_BROWSERS = Number(process.env.MAX_BROWSERS || (HOSTED ? 2 : 5));
+const IDLE_MINUTES = Number(process.env.IDLE_MINUTES || 30);
+const ALLOWED_D365_HOSTS = (process.env.ALLOWED_D365_HOSTS || '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
+let ACCESS_CODE = process.env.ACCESS_CODE || '';
+if (HOSTED && !ACCESS_CODE) {
+  ACCESS_CODE = crypto.randomBytes(9).toString('base64url');
+  console.log(`No ACCESS_CODE was set, so one was generated for this run: ${ACCESS_CODE}`);
+}
+const d365HostOk = (hostname) => !HOSTED || hostname.endsWith('.dynamics.com') || ALLOWED_D365_HOSTS.includes(hostname);
+
 const SIGNIN_SUFFIXES = [
   'dynamics.com', 'microsoftonline.com', 'microsoftonline-p.com', 'microsoft.com', 'live.com',
   'msauth.net', 'msftauth.net', 'office.com', 'windows.net',
@@ -24,19 +39,29 @@ const SIGNIN_SUFFIXES = [
 
 // ------------------------------------------------------------------ state
 
-const S = {
-  browser: null, context: null, page: null,
-  d365Origin: '', d365Host: '',
-  busy: false, stop: false,
-  messages: [],            // conversation with Claude
-  events: [], listeners: new Set(),
-  pending: new Map(),      // approval id -> resolve(boolean)
-  elements: new Map(),     // control number -> {name, control, ...} from the latest page state
-  testCase: null, testCaseFile: '',
-  recording: [], lastMessages: [],   // successful web view actions, for the Playwright script
-  mcp: null,               // { url, token, sessionId, tools: [] }
-  note: '',
-};
+// One private state per visitor (browser cookie). `S` always means "the current visitor's state".
+const sessions = new Map();
+const als = new AsyncLocalStorage();
+function newSession() {
+  return {
+    id: crypto.randomBytes(24).toString('hex'), authed: false, loginFails: 0, lastSeen: Date.now(),
+    browser: null, context: null, page: null,
+    d365Origin: '', d365Host: '',
+    busy: false, stop: false,
+    messages: [],            // conversation with Claude
+    events: [], listeners: new Set(),
+    pending: new Map(),      // approval id -> resolve(boolean)
+    elements: new Map(),     // control number -> {name, control, ...} from the latest page state
+    testCase: null, testCaseFile: '',
+    recording: [], lastMessages: [],   // successful web view actions, for the Playwright script
+    mcp: null,               // { url, token, sessionId, tools: [] }
+    note: '',
+  };
+}
+const S = new Proxy({}, {
+  get: (_t, k) => als.getStore()[k],
+  set: (_t, k, v) => { als.getStore()[k] = v; return true; },
+});
 
 function emit(type, data) {
   const ev = { seq: S.events.length + 1, type, data };
@@ -63,7 +88,7 @@ async function launchBrowser() {
   let last;
   for (const opt of attempts) {
     try {
-      return await chromium.launch({ headless: HEADLESS, ...opt });
+      return await chromium.launch({ headless: HEADLESS, args: process.env.NO_SANDBOX === '1' ? ['--no-sandbox', '--disable-dev-shm-usage'] : [], ...opt });
     } catch (e) {
       last = e;
     }
@@ -71,8 +96,8 @@ async function launchBrowser() {
   throw new Error(`Could not start Edge or Chrome. Install one of them, or set BROWSER_PATH. (${short(last)})`);
 }
 
-function hostAllowed(hostname) {
-  if (hostname === S.d365Host) return true;
+function hostAllowed(hostname, s) {
+  if (hostname === s.d365Host) return true;
   return SIGNIN_SUFFIXES.some((s) => hostname === s || hostname.endsWith('.' + s));
 }
 
@@ -83,13 +108,19 @@ async function startBrowser({ d365Url, username, password }) {
   } catch {
     throw new Error('Enter your D365 address, for example https://yourenv.sandbox.operations.dynamics.com');
   }
-  const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
+  const local = !HOSTED && (url.hostname === 'localhost' || url.hostname === '127.0.0.1');
   if (url.protocol !== 'https:' && !local) throw new Error('The D365 address must start with https://');
+  if (!d365HostOk(url.hostname)) throw new Error('Only Dynamics 365 addresses (ending in .dynamics.com) can be opened here.');
   await stopBrowser();
+  const s = als.getStore();
+  if ([...sessions.values()].filter((x) => x.browser && x !== s).length >= MAX_BROWSERS) {
+    throw new Error('All web views are in use by other people right now. Try again in a few minutes.');
+  }
   S.d365Origin = url.origin;
   S.d365Host = url.hostname;
   S.browser = await launchBrowser();
-  S.browser.on('disconnected', () => { S.browser = S.context = S.page = null; });
+  const launched = S.browser;
+  launched.on('disconnected', () => { if (s.browser === launched) s.browser = s.context = s.page = null; });
   S.context = await S.browser.newContext({ viewport: VIEW, locale: 'en-US', acceptDownloads: false });
   // The view can only go to D365 and Microsoft sign-in pages.
   await S.context.route('**/*', (route) => {
@@ -97,7 +128,7 @@ async function startBrowser({ d365Url, username, password }) {
     if (req.isNavigationRequest()) {
       let host = '';
       try { host = new URL(req.url()).hostname; } catch { /* abort below */ }
-      if (!host || !hostAllowed(host)) return route.abort();
+      if (!host || !hostAllowed(host, s)) return route.abort();
     }
     return route.continue();
   });
@@ -105,7 +136,7 @@ async function startBrowser({ d365Url, username, password }) {
   S.note = '';
   S.page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: 45_000 })
     .then(() => (username && password ? autoSignIn(S.page, String(username), String(password)) : null))
-    .catch((e) => { S.note = `Could not open D365: ${short(e)}`; });
+    .catch((e) => { s.note = `Could not open D365: ${short(e)}`; });
 }
 
 /** Fills the Microsoft sign-in page. The password is used once here and not kept. */
@@ -501,7 +532,8 @@ async function runTool(block, opts) {
     if (!Array.isArray(a.steps) || !a.title) return result('title and steps are required.', true);
     S.testCase = a;
     const md = testCaseMarkdown(a);
-    try {
+    S.testCaseFile = '';
+    if (!HOSTED) try {   // on a shared server nothing is written to disk
       const dir = path.join(DIR, 'testcases');
       fs.mkdirSync(dir, { recursive: true });
       const slug = String(a.title).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'test-case';
@@ -512,8 +544,9 @@ async function runTool(block, opts) {
     if (S.recording.length) {
       const code = playwrightScript(a.title);
       let file = '';
+      const slug = String(a.title).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'fno-test';
       try { file = S.testCaseFile.replace(/\.md$/, '.spec.ts'); if (file) fs.writeFileSync(file, code); } catch { file = ''; }
-      emit('script', { code, file, name: path.basename(file) || 'fno-test.spec.ts' });
+      emit('script', { code, file, name: file ? path.basename(file) : `${slug}.spec.ts` });
       S.recording = []; S.lastMessages = [];
     }
     return result('Test case saved and shown to the user. A Playwright TypeScript script was generated from the recorded actions.');
@@ -642,8 +675,23 @@ function readJson(req) {
 
 const KEYS = ['Enter', 'Tab', 'Escape', 'Backspace', 'Delete', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 
+const loginWindow = { start: Date.now(), count: 0 };
+const OPEN_ROUTES = new Set(['GET /api/config', 'POST /api/login']);
+
 const routes = {
-  'GET /api/config': async (_req, res) => send(res, 200, { demo: !!process.env.DEMO_D365_URL, d365Url: process.env.DEMO_D365_URL || '' }),
+  'GET /api/config': async (_req, res) => send(res, 200, {
+    demo: !!process.env.DEMO_D365_URL, d365Url: process.env.DEMO_D365_URL || '', hosted: HOSTED, needsCode: !!ACCESS_CODE && !S.authed,
+  }),
+
+  'POST /api/login': async (_req, res, b) => {
+    const now = Date.now();
+    if (now - loginWindow.start > 10 * 60_000) { loginWindow.start = now; loginWindow.count = 0; }
+    if (S.loginFails >= 10 || ++loginWindow.count > 100) return send(res, 429, { error: 'Too many attempts. Try again later.' });
+    const h = (v) => crypto.createHash('sha256').update(String(v)).digest();
+    if (!ACCESS_CODE || !crypto.timingSafeEqual(h(b.code || ''), h(ACCESS_CODE))) { S.loginFails++; return send(res, 401, { error: 'Wrong access code.' }); }
+    S.authed = true; S.loginFails = 0;
+    send(res, 200, { ok: true });
+  },
 
   'GET /api/status': async (_req, res) => send(res, 200, {
     browser: !!S.page, signedIn: onD365(), busy: S.busy, note: S.note,
@@ -687,7 +735,8 @@ const routes = {
     try {
       const u = new URL(mcpUrl);
       if (u.protocol !== 'https:' && u.hostname !== 'localhost' && u.hostname !== '127.0.0.1') throw new Error();
-    } catch { return send(res, 400, { error: 'Enter the MCP server address (https://...).' }); }
+      if (!d365HostOk(u.hostname)) throw new Error();
+    } catch { return send(res, 400, { error: 'Enter the MCP server address (https://...). On this server it must end in .dynamics.com.' }); }
     if (b.token) {
       await connectMcp(mcpUrl, String(b.token).trim());
       return send(res, 200, { connected: true, tools: S.mcp.tools.length });
@@ -731,41 +780,86 @@ const routes = {
   'GET /api/events': async (req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive' });
     const last = Number(req.headers['last-event-id'] || 0) || 0;
-    for (const ev of S.events) if (ev.seq > last) writeEvent(res, ev);
-    S.listeners.add(res);
+    const s = als.getStore();   // the close event fires outside this visitor's context
+    for (const ev of s.events) if (ev.seq > last) writeEvent(res, ev);
+    s.listeners.add(res);
     const beat = setInterval(() => res.write(': ping\n\n'), 25_000);
-    req.on('close', () => { clearInterval(beat); S.listeners.delete(res); });
+    req.on('close', () => { clearInterval(beat); s.listeners.delete(res); });
   },
 };
 
-const server = http.createServer(async (req, res) => {
+const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
-  // Only this computer may use the site, and other websites may not call it.
-  const host = (req.headers.host || '').split(':')[0];
-  if (host !== 'localhost' && host !== '127.0.0.1') return send(res, 403, { error: 'Local use only' });
+  if (url.pathname === '/healthz') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('ok'); }
+
+  const hostHeader = req.headers.host || '';
+  if (!HOSTED) {
+    // Local mode: only this computer may use the site.
+    const host = hostHeader.split(':')[0];
+    if (host !== 'localhost' && host !== '127.0.0.1') return send(res, 403, { error: 'Local use only' });
+  }
   if (req.method !== 'GET') {
-    const origin = req.headers.origin;
-    if (req.headers['x-requested-with'] !== 'fno-test-agent' || (origin && !/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin))) {
+    // Other websites may not call this one.
+    let originHost = null;
+    try { originHost = req.headers.origin ? new URL(req.headers.origin).host : null; } catch { originHost = ''; }
+    if (req.headers['x-requested-with'] !== 'fno-test-agent' || (originHost !== null && originHost !== hostHeader)) {
       return send(res, 403, { error: 'Forbidden' });
     }
   }
-  const handler = routes[`${req.method} ${url.pathname}`];
-  if (handler) {
-    try {
-      const body = req.method === 'POST' ? await readJson(req) : undefined;
-      await handler(req, res, body);
-    } catch (e) {
-      if (!res.headersSent) send(res, 500, { error: short(e) });
+
+  // Each visitor gets a private session, found by a cookie.
+  const sid = /(?:^|;\s*)sid=([a-f0-9]{48})(?:;|$)/.exec(req.headers.cookie || '')?.[1];
+  let s = sid ? sessions.get(sid) : undefined;
+  if (!s) {
+    if (sessions.size >= 300) return send(res, 503, { error: 'The server is busy. Try again later.' });
+    s = newSession();
+    sessions.set(s.id, s);
+    res.setHeader('Set-Cookie', `sid=${s.id}; HttpOnly; SameSite=Strict; Path=/${HOSTED ? '; Secure' : ''}`);
+  }
+  s.lastSeen = Date.now();
+
+  als.run(s, async () => {
+    const key = `${req.method} ${url.pathname}`;
+    const handler = routes[key];
+    if (handler) {
+      if (ACCESS_CODE && !s.authed && !OPEN_ROUTES.has(key)) return send(res, 401, { error: 'Enter the access code first.' });
+      try {
+        const body = req.method === 'POST' ? await readJson(req) : undefined;
+        await handler(req, res, body);
+      } catch (e) {
+        if (!res.headersSent) send(res, 500, { error: short(e) });
+      }
+      return;
     }
-    return;
-  }
-  if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY' });
-    return res.end(fs.readFileSync(path.join(DIR, 'public', 'index.html')));
-  }
-  send(res, 404, { error: 'Not found' });
+    if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY',
+        'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
+      });
+      return res.end(fs.readFileSync(path.join(DIR, 'public', 'index.html')));
+    }
+    send(res, 404, { error: 'Not found' });
+  });
 });
 
-server.listen(PORT, '127.0.0.1', () => console.log(`FNO Test Agent is running: http://localhost:${PORT}`));
+// Close web views and forget sessions that nobody has used for a while.
+setInterval(() => {
+  const cutoff = Date.now() - IDLE_MINUTES * 60_000;
+  for (const [id, s] of sessions) {
+    if (s.lastSeen < cutoff && !s.busy) {
+      sessions.delete(id);
+      s.browser?.close().catch(() => {});
+      for (const res of s.listeners) res.end();
+    }
+  }
+}, 60_000).unref();
 
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, async () => { await stopBrowser(); process.exit(0); });
+server.listen(PORT, HOSTED ? '0.0.0.0' : '127.0.0.1', () =>
+  console.log(HOSTED ? `FNO Test Agent is running in hosted mode on port ${PORT}` : `FNO Test Agent is running: http://localhost:${PORT}`));
+
+for (const sig of ['SIGINT', 'SIGTERM']) {
+  process.on(sig, async () => {
+    await Promise.all([...sessions.values()].map((s) => s.browser?.close().catch(() => {})));
+    process.exit(0);
+  });
+}
